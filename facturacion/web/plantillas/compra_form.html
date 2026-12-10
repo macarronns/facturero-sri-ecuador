@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block titulo %}{{ 'Compra' if c.id else 'Registrar compra o gasto' }}{% endblock %}
+{% block contenido %}
+{% set xml = c.origen == 'xml' %}
+<div class="cabecera"><h1>{% if c.id %}{{ c.proveedor_nombre }}{% else %}Registrar compra o gasto{% endif %}</h1>
+{% if xml %}<span class="estado estado-AUTORIZADO">Factura electrónica</span>{% endif %}</div>
+<form method="post" action="/compras" class="panel" id="form-compra">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if c.id %}<input type="hidden" name="id" value="{{ c.id }}">{% endif %}
+  {% if xml %}
+  <dl class="datos" style="margin-bottom:18px">
+    <dt>Proveedor</dt><dd>{{ c.proveedor_nombre }} · RUC {{ c.proveedor_identificacion }}</dd>
+    <dt>Factura</dt><dd>{{ c.numero }} del {{ c.fecha }}</dd>
+    <dt>Valor sin IVA</dt><dd>$ {{ c.subtotal|num }} <span class="suave">(IVA 0 %: {{ c.subtotal_0|num }} · gravado: {{ c.subtotal_iva|num }})</span></dd>
+    <dt>IVA</dt><dd>$ {{ c.iva|num }}</dd>
+    <dt>Total</dt><dd><b>$ {{ c.total|num }}</b></dd>
+    <dt>Clave de acceso</dt><dd style="font-family:ui-monospace,monospace;font-size:13px">{{ c.clave_acceso }}</dd>
+  </dl>
+  <p class="suave">Los valores vienen de la factura autorizada por el SRI y no se pueden cambiar. Sí puedes cambiar la categoría y la nota.</p>
+  {% else %}
+  <div class="campos">
+    <div class="campo"><label for="fecha">Fecha</label><input type="date" id="fecha" name="fecha" value="{{ c.fecha or '' }}" required></div>
+    <div class="campo"><label for="proveedor_nombre">Proveedor o a quién le pagaste</label><input id="proveedor_nombre" name="proveedor_nombre" value="{{ c.proveedor_nombre or '' }}" required></div>
+    <div class="campo"><label for="proveedor_identificacion">RUC o cédula (opcional)</label><input id="proveedor_identificacion" name="proveedor_identificacion" value="{{ c.proveedor_identificacion or '' }}" inputmode="numeric"></div>
+    <div class="campo"><label for="numero">N.º de factura (opcional)</label><input id="numero" name="numero" value="{{ c.numero or '' }}" placeholder="001-001-000000123"></div>
+  </div>
+  {% endif %}
+  <div class="campos" style="margin-top:14px">
+    <div class="campo"><label for="categoria">Categoría</label><select id="categoria" name="categoria" required><option value="">Elige…</option>{% for k in CATEGORIAS %}<option {{ 'selected' if c.categoria == k }}>{{ k }}</option>{% endfor %}</select></div>
+    <div class="campo" style="grid-column:span 2"><label for="descripcion">Detalle o nota (opcional)</label><input id="descripcion" name="descripcion" value="{{ c.descripcion or '' }}"></div>
+  </div>
+  {% if not xml %}
+  <h2>Valores</h2>
+  <div class="campos">
+    <div class="campo"><label for="subtotal_iva">Valor que paga IVA (sin IVA)</label><input id="subtotal_iva" name="subtotal_iva" value="{{ c.subtotal_iva if c.subtotal_iva is not none else '' }}" inputmode="decimal" placeholder="0.00"></div>
+    <div class="campo"><label for="tarifa">Tarifa de IVA</label><select id="tarifa" name="tarifa">{% for t in ['15', '5', '8'] %}<option value="{{ t }}" {{ 'selected' if (c.tarifa or '15') == t }}>{{ t }} %</option>{% endfor %}</select></div>
+    <div class="campo"><label for="iva">IVA (vacío = se calcula)</label><input id="iva" name="iva" value="{{ c.iva if c.iva is not none else '' }}" inputmode="decimal" placeholder="automático"></div>
+    <div class="campo"><label for="subtotal_0">Valor con IVA 0 % o sin IVA</label><input id="subtotal_0" name="subtotal_0" value="{{ c.subtotal_0 if c.subtotal_0 is not none else '' }}" inputmode="decimal" placeholder="0.00"></div>
+  </div>
+  <p class="suave">Sueldos, aportes al IESS, intereses y otros pagos sin IVA van en "Valor con IVA 0 % o sin IVA". <b>Total: $ <span id="total">0.00</span></b></p>
+  {% endif %}
+  <div class="acciones">
+    <button>Guardar</button>
+    {% if not c.id %}<button class="secundario" name="accion" value="otra">Guardar y registrar otra</button>{% endif %}
+    <a class="boton secundario" href="/compras">Cancelar</a>
+  </div>
+</form>
+{% if detalles %}
+<h2>Detalle de la factura</h2>
+<div class="tabla"><table><tr><th>Código</th><th>Descripción</th><th class="num">Cantidad</th><th class="num">Subtotal</th></tr>
+{% for d in detalles %}<tr><td>{{ d.codigo }}</td><td>{{ d.descripcion }}</td><td class="num">{{ d.cantidad|num }}</td><td class="num">{{ d.subtotal|num }}</td></tr>{% endfor %}
+</table></div>
+{% endif %}
+{% if c.id %}
+<form method="post" action="/compras/{{ c.id }}/eliminar" class="separado" onsubmit="return confirm('¿Eliminar este registro? Esto no afecta nada en el SRI.')">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><button class="peligro">Eliminar registro</button>
+</form>
+{% endif %}
+{% if not xml %}
+<script>
+(function () {
+  const n = id => parseFloat((document.getElementById(id).value || '0').replace(',', '.')) || 0;
+  function calcular() {
+    const ivaTxt = document.getElementById('iva').value.trim();
+    const iva = ivaTxt ? n('iva') : Math.round(n('subtotal_iva') * n('tarifa') ) / 100;
+    document.getElementById('total').textContent = (n('subtotal_0') + n('subtotal_iva') + iva).toFixed(2);
+  }
+  document.getElementById('form-compra').addEventListener('input', calcular);
+  calcular();
+})();
+</script>
+{% endif %}
+{% endblock %}

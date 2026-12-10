@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block titulo %}Importar compras{% endblock %}
+{% block contenido %}
+<h1>Importar facturas de proveedores</h1>
+{% if not revisiones %}
+<form method="post" action="/compras/importar" enctype="multipart/form-data" class="panel">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p style="margin-top:0"><b>Cómo conseguir los XML:</b> entra a SRI en línea → Facturación electrónica → <b>Comprobantes electrónicos recibidos</b>, elige el mes y descarga el XML de cada factura. También sirve el XML que el proveedor te mandó por correo.</p>
+  <div class="campo"><label for="archivos">Archivos XML (puedes elegir varios a la vez, o un .zip)</label>
+    <input type="file" id="archivos" name="archivos" accept=".xml,.zip,text/xml,application/xml,application/zip" multiple required></div>
+  <div class="acciones"><button name="accion" value="revisar">Revisar antes de registrar</button><a class="boton secundario" href="/compras">Cancelar</a></div>
+</form>
+{% else %}
+{% set buenas = revisiones|selectattr('importable')|list %}
+<form method="post" action="/compras/importar">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for rv in revisiones %}<input type="hidden" name="nombre" value="{{ rv.nombre }}"><input type="hidden" name="contenido" value="{{ codificados[loop.index0] }}">{% endfor %}
+  <div class="panel">
+    <p style="margin:0"><b>{{ buenas|length }}</b> de {{ revisiones|length }} archivos se pueden registrar. Revisa la categoría de cada una (se sugiere la que usaste la última vez con ese proveedor).</p>
+  </div>
+  <div class="tabla"><table>
+  <tr><th></th><th>Proveedor</th><th>Fecha</th><th class="num">Sin IVA</th><th class="num">IVA</th><th class="num">Total</th><th>Categoría</th></tr>
+  {% for rv in revisiones %}{% set fx = rv.factura %}
+  <tr>
+    <td>{% if rv.importable %}<input type="checkbox" name="incluir" value="{{ loop.index0 }}" {{ 'checked' if not rv.aviso }} aria-label="Registrar">{% endif %}</td>
+    <td>{% if fx %}{{ fx.emisor_nombre }}<br><span class="suave">Factura {{ fx.numero }} · {{ rv.nombre }}</span>{% else %}{{ rv.nombre }}{% endif %}
+      {% if rv.error %}<div style="color:var(--error);font-size:13px">{{ rv.error }}</div>{% endif %}
+      {% if rv.aviso %}<div style="color:var(--alerta);font-size:13px">{{ rv.aviso }}</div>{% endif %}</td>
+    <td style="white-space:nowrap">{{ fx.fecha if fx else '' }}</td>
+    <td class="num">{{ fx.subtotal|num if fx else '' }}</td><td class="num">{{ fx.iva|num if fx else '' }}</td><td class="num">{{ fx.total|num if fx else '' }}</td>
+    <td>{% if rv.importable %}<select name="categoria_{{ loop.index0 }}" aria-label="Categoría">{% for k in CATEGORIAS %}<option {{ 'selected' if rv.categoria == k }}>{{ k }}</option>{% endfor %}</select>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </table></div>
+  <div class="acciones">
+    {% if buenas %}<button name="accion" value="importar">Registrar las marcadas</button>{% endif %}
+    <a class="boton secundario" href="/compras/importar">Elegir otros archivos</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titulo %}Usuarios{% endblock %}
+{% block contenido %}
+<h1>Usuarios</h1>
+<div class="tabla" style="margin-bottom:18px"><table>
+<tr><th>Nombre</th><th>Usuario</th><th>Estado</th></tr>
+{% for x in usuarios %}<tr><td>{{ x.nombre }}</td><td>{{ x.usuario }}</td><td>{{ 'Activo' if x.activo else 'Inactivo' }}</td></tr>{% endfor %}
+</table></div>
+<div class="campos">
+<form method="post" action="/usuarios" class="panel">
+  <h2 style="margin-top:0">Agregar usuario</h2>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="campo"><label for="n">Nombre</label><input id="n" name="nombre" required></div>
+  <div class="campo"><label for="u">Usuario</label><input id="u" name="usuario" autocapitalize="none" required></div>
+  <div class="campo"><label for="c1">Contraseña (mínimo 10 caracteres)</label><input id="c1" name="clave" type="password" minlength="10" autocomplete="new-password" required></div>
+  <div class="campo"><label for="c2">Repite la contraseña</label><input id="c2" name="clave2" type="password" minlength="10" autocomplete="new-password" required></div>
+  <div class="acciones"><button>Crear usuario</button></div>
+</form>
+<form method="post" action="/usuarios/clave" class="panel">
+  <h2 style="margin-top:0">Cambiar mi contraseña</h2>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="campo"><label for="a">Contraseña actual</label><input id="a" name="actual" type="password" autocomplete="current-password" required></div>
+  <div class="campo"><label for="k1">Nueva contraseña</label><input id="k1" name="clave" type="password" minlength="10" autocomplete="new-password" required></div>
+  <div class="campo"><label for="k2">Repite la nueva</label><input id="k2" name="clave2" type="password" minlength="10" autocomplete="new-password" required></div>
+  <div class="acciones"><button class="secundario">Cambiar contraseña</button></div>
+</form>
+</div>
+{% endblock %}

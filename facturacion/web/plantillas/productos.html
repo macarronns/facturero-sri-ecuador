@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block titulo %}Productos{% endblock %}
+{% block contenido %}
+<div class="cabecera"><h1>Productos y servicios</h1><div class="acciones" style="margin:0"><a class="boton secundario" href="/productos/importar">Importar desde Excel</a><a class="boton" href="/productos/nuevo">+ Nuevo producto</a></div></div>
+<form class="fila" method="get"><div style="flex:1;min-width:200px"><input name="q" value="{{ q }}" placeholder="Buscar por código o descripción"></div><button class="secundario">Buscar</button></form>
+{% if productos %}
+<div class="tabla"><table>
+<tr><th>Código</th><th>Descripción</th><th>IVA</th><th class="num">Precio sin IVA</th><th class="num">Stock</th></tr>
+{% for p in productos %}
+<tr><td><a href="/productos/{{ p.id }}">{{ p.codigo }}</a></td><td>{{ p.descripcion }}</td><td>{{ TARIFAS.get(p.codigo_iva, p.codigo_iva) }}</td><td class="num">{{ p.precio|num }}</td><td class="num">{{ p.stock|num if p.controla_stock else '—' }}</td></tr>
+{% endfor %}
+</table></div>
+{% if productos|length >= 300 %}<p class="suave">Se muestran los primeros 300. Usa el buscador para encontrar el resto.</p>{% endif %}
+{% else %}<p class="suave">{{ 'Sin resultados.' if q else 'Aún no tienes productos. Registra el primero para poder facturar.' }}</p>{% endif %}
+{% endblock %}

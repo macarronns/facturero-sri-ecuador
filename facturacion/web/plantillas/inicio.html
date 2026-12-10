@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% from "_estado.html" import estado %}
+{% block titulo %}Inicio{% endblock %}
+{% block contenido %}
+<h1>Hola, {{ usuario.nombre.split()[0] }}</h1>
+{% if error_servicio %}<div class="error">La emisión de facturas no está disponible hasta corregir la configuración: {{ error_servicio }}</div>{% endif %}
+<div class="cifras">
+  <a class="cifra" href="/clientes"><b>{{ n_clientes }}</b><span>clientes</span></a>
+  <a class="cifra" href="/productos"><b>{{ n_productos }}</b><span>productos</span></a>
+  <a class="cifra" href="/facturar"><b>+</b><span>nueva factura</span></a>
+  <a class="cifra" href="/panel"><b>Panel</b><span>ingresos, egresos y gráficos</span></a>
+  <a class="cifra" href="/compras/importar"><b>+</b><span>registrar compras (XML del SRI)</span></a>
+</div>
+{% if borradores %}
+<div class="aviso">Tienes {{ borradores|length }} borrador{{ 'es' if borradores|length > 1 }} sin emitir.
+{% for b in borradores %}<a href="/facturar?borrador={{ b.id }}">{{ b.cliente }}{% if b.total %} (${{ b.total }}){% endif %}</a>{{ ', ' if not loop.last }}{% endfor %}</div>
+{% endif %}
+<h2>Últimas facturas</h2>
+{% if facturas %}
+<div class="tabla"><table>
+<tr><th>Número</th><th>Fecha</th><th>Cliente</th><th class="num">Total</th><th>Estado</th></tr>
+{% for f in facturas %}
+<tr><td><a href="/facturas/{{ f.clave_acceso }}">{{ f.estab }}-{{ f.pto_emi }}-{{ f.secuencial }}</a></td><td>{{ f.fecha_emision }}</td><td>{{ f.cliente }}</td><td class="num">{{ f.importe_total|num }}</td><td>{{ estado(f.estado) }}</td></tr>
+{% endfor %}
+</table></div>
+{% else %}<p class="suave">Todavía no hay facturas.</p>{% endif %}
+{% if bajos %}
+<h2>Productos con poco stock</h2>
+<div class="tabla"><table>
+<tr><th>Código</th><th>Producto</th><th class="num">Stock</th></tr>
+{% for p in bajos %}<tr><td><a href="/productos/{{ p.id }}">{{ p.codigo }}</a></td><td>{{ p.descripcion }}</td><td class="num">{{ p.stock|num }}</td></tr>{% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

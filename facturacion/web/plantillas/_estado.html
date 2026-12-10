@@ -1,0 +1,3 @@
+{% macro estado(e) -%}
+<span class="estado estado-{{ e|replace(' ', '_') }}">{{ {'PENDIENTE_ENVIO': 'PENDIENTE DE ENVÍO'}.get(e, e) }}</span>
+{%- endmacro %}

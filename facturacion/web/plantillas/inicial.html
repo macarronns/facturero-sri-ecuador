@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block titulo %}Configuración inicial{% endblock %}
+{% block publico %}
+<div class="entrar">
+  <h1>Bienvenido</h1>
+  <p class="suave">Crea el primer usuario. Con él entrarás al facturero desde este u otro dispositivo.</p>
+  {% if error %}<div class="error">{{ error }}</div>{% endif %}
+  <form method="post" action="/configuracion-inicial" class="panel">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="campo"><label for="nombre">Tu nombre</label><input id="nombre" name="nombre" value="{{ nombre or '' }}" required></div>
+    <div class="campo"><label for="usuario">Usuario (para entrar)</label><input id="usuario" name="usuario" value="{{ usuario_previo or '' }}" autocomplete="username" required></div>
+    <div class="campo"><label for="clave">Contraseña (mínimo 10 caracteres)</label><input id="clave" name="clave" type="password" minlength="10" autocomplete="new-password" required></div>
+    <div class="campo"><label for="clave2">Repite la contraseña</label><input id="clave2" name="clave2" type="password" minlength="10" autocomplete="new-password" required></div>
+    <div class="acciones"><button>Crear usuario y entrar</button></div>
+  </form>
+</div>
+{% endblock %}

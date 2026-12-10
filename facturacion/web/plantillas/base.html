@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titulo %}Facturero{% endblock %} · Facturero</title>
+<link rel="stylesheet" href="/estaticos/estilo.css">
+{% block cabeza %}{% endblock %}
+</head>
+<body>
+{% if usuario %}
+<div class="marco">
+  <nav class="lateral">
+    <div class="marca">Facturero</div>
+    {% if emisor %}<div class="emisor">{{ emisor.razon_social }}<br>RUC {{ emisor.ruc }}</div>{% endif %}
+    <a class="principal" href="/facturar">+ Nueva factura</a>
+    {% set ruta = request.url.path %}
+    <a href="/" class="{{ 'activo' if ruta == '/' }}">Inicio</a>
+    <a href="/panel" class="{{ 'activo' if ruta.startswith('/panel') }}">Panel</a>
+    <a href="/facturas" class="{{ 'activo' if ruta.startswith('/facturas') }}">Facturas</a>
+    <a href="/compras" class="{{ 'activo' if ruta.startswith('/compras') }}">Compras y gastos</a>
+    <a href="/clientes" class="{{ 'activo' if ruta.startswith('/clientes') }}">Clientes</a>
+    <a href="/productos" class="{{ 'activo' if ruta.startswith('/productos') }}">Productos</a>
+    <a href="/usuarios" class="{{ 'activo' if ruta.startswith('/usuarios') }}">Usuarios</a>
+    <div class="pie">
+      <span>{{ usuario.nombre }}<br></span>
+      <form method="post" action="/salir"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Cerrar sesión</button></form>
+    </div>
+  </nav>
+  <main>
+    {% if pruebas %}<div class="banda-pruebas">Ambiente de <b>pruebas</b> del SRI: las facturas emitidas aquí no tienen validez tributaria.</div>{% endif %}
+    {% if aviso %}<div class="aviso">{{ aviso }}</div>{% endif %}
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+    {% block contenido %}{% endblock %}
+  </main>
+</div>
+{% else %}
+{% block publico %}{% endblock %}
+{% endif %}
+</body>
+</html>

@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Nunca subir la firma electrónica ni sus claves
+*.p12
+*.pfx
+.env
+emisor.json
+*.db
+.DS_Store
+.clave_sesion
+# Datos reales del negocio
+*.xlsx
+!tests/datos/*.xlsx
+*.xml
+*.pdf
+*.zip

@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block titulo %}Nueva factura{% endblock %}
+{% block contenido %}
+{% set pv = previo or {} %}
+<h1>{{ 'Borrador de factura' if pv.borrador_id else 'Nueva factura' }}</h1>
+{% if not productos %}<div class="aviso">Primero <a href="/productos/nuevo">registra un producto o servicio</a>.</div>{% endif %}
+<form method="post" action="/facturar" id="factura">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if pv.borrador_id %}<input type="hidden" name="borrador_id" value="{{ pv.borrador_id }}">{% endif %}
+  <div class="panel">
+    <div class="campos">
+      <div class="campo" style="grid-column:span 2"><label for="cliente">Cliente</label>
+        <select id="cliente" name="cliente_id">
+          <option value="">Consumidor final</option>
+          {% for c in clientes %}<option value="{{ c.id }}" {{ 'selected' if pv.cliente_id == c.id|string }}>{{ c.razon_social }} · {{ c.identificacion }}</option>{% endfor %}
+        </select>
+        <div class="suave" style="margin-top:4px">¿No está? <a href="/clientes/nuevo">Crear cliente</a></div></div>
+      <div class="campo"><label for="pago">Forma de pago</label>
+        <select id="pago" name="forma_pago">{% for k, v in FORMAS_PAGO.items() %}<option value="{{ k }}" {{ 'selected' if (pv.forma_pago or '01') == k }}>{{ v }}</option>{% endfor %}</select></div>
+    </div>
+  </div>
+
+  <div class="tabla lineas"><table id="lineas">
+    <tr><th>Producto</th><th class="num" style="width:110px">Cantidad</th><th class="num" style="width:120px">Descuento $</th><th class="num" style="width:110px">Precio</th><th></th></tr>
+  </table></div>
+  <div class="acciones" style="margin-top:10px"><button type="button" class="secundario" id="agregar">+ Agregar línea</button></div>
+
+  <div class="campos" style="margin-top:18px;align-items:start">
+    <div class="campo"><label for="nota">Nota para el cliente (opcional)</label><input id="nota" name="nota" maxlength="300" value="{{ pv.nota or '' }}"></div>
+    <table class="totales" id="totales"><tr><td>Subtotal</td><td class="num">0.00</td></tr></table>
+  </div>
+  <div id="error-calculo" class="error" hidden></div>
+  <div class="acciones">
+    <button type="submit" formaction="/facturar/previa" formtarget="_blank" class="secundario" formnovalidate>Vista previa (PDF)</button>
+    <button type="submit" name="accion" value="borrador" class="secundario" formnovalidate>Guardar borrador</button>
+    <button type="submit" name="accion" value="emitir" id="emitir">Emitir y enviar al SRI</button>
+  </div>
+  <p class="suave">La vista previa y el borrador no usan número de factura, no van al SRI, no llegan al cliente y no descuentan stock. Solo "Emitir" numera, firma, envía al SRI y manda el correo al cliente.</p>
+</form>
+
+<template id="fila">
+  <tr>
+    <td data-t="Producto"><input type="search" class="buscar-producto" placeholder="Buscar por código o nombre" aria-label="Buscar producto" autocomplete="off" style="margin-bottom:4px"><select name="producto_id" required><option value="">Elige…</option>
+      {% for p in productos %}<option value="{{ p.id }}" data-precio="{{ p.precio }}" data-stock="{{ p.stock if p.controla_stock else '' }}">{{ p.codigo }} · {{ p.descripcion }}{% if p.controla_stock %} (stock {{ p.stock|num }}){% endif %}</option>{% endfor %}
+    </select></td>
+    <td data-t="Cantidad"><input name="cantidad" inputmode="decimal" value="1" class="num" required></td>
+    <td data-t="Descuento $"><input name="descuento" inputmode="decimal" value="0" class="num"></td>
+    <td class="num precio" data-t="Precio">—</td>
+    <td><button type="button" class="quitar" title="Quitar línea" aria-label="Quitar línea">×</button></td>
+  </tr>
+</template>
+<script>
+(function () {
+  const tabla = document.getElementById('lineas'), form = document.getElementById('factura');
+  const plantilla = document.getElementById('fila');
+  const previas = {{ (pv.lineas or [])|tojson }};
+  function agregar(v) {
+    const fila = plantilla.content.firstElementChild.cloneNode(true);
+    if (v) { fila.querySelector('select').value = v[0]; fila.querySelector('[name=cantidad]').value = v[1]; fila.querySelector('[name=descuento]').value = v[2] || '0'; }
+    tabla.appendChild(fila); precio(fila); return fila;
+  }
+  function precio(fila) {
+    const op = fila.querySelector('select').selectedOptions[0];
+    fila.querySelector('.precio').textContent = op && op.dataset.precio ? Number(op.dataset.precio).toFixed(2) : '—';
+  }
+  const sinTildes = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const opciones = [...plantilla.content.querySelector('select').options].slice(1)
+    .map(o => [o, sinTildes(o.textContent)]);
+  function filtrar(buscador) {
+    const sel = buscador.nextElementSibling, actual = sel.value;
+    const palabras = sinTildes(buscador.value).split(/\s+/).filter(Boolean);
+    sel.length = 1;
+    let ultima = null, n = 0;
+    for (const [o, t] of opciones) {
+      if (o.value === actual || palabras.every(p => t.includes(p))) { ultima = o.cloneNode(true); sel.appendChild(ultima); n++; }
+    }
+    sel.value = actual;
+    if (!actual && n === 1 && palabras.length) { sel.value = ultima.value; precio(buscador.closest('tr')); }
+  }
+  let temporizador;
+  function recalcular() {
+    clearTimeout(temporizador);
+    temporizador = setTimeout(async () => {
+      const datos = new FormData(form);
+      const r = await fetch('/facturar/calcular', {method: 'POST', body: datos});
+      if (!r.ok) return;
+      const t = await r.json(), err = document.getElementById('error-calculo');
+      const filas = [['Subtotal sin impuestos', t.subtotal]];
+      if (t.descuento && t.descuento !== '0.00') filas.push(['Descuento', t.descuento]);
+      (t.iva || []).forEach(i => filas.push([i.tarifa + ' (base ' + i.base + ')', i.valor]));
+      const tot = document.getElementById('totales'); tot.innerHTML = '';
+      filas.forEach(([a, b]) => { const tr = tot.insertRow(); tr.insertCell().textContent = a; const c = tr.insertCell(); c.className = 'num'; c.textContent = b || '0.00'; });
+      if (t.total) { const tr = tot.insertRow(); tr.className = 'total'; tr.insertCell().textContent = 'TOTAL'; const c = tr.insertCell(); c.className = 'num'; c.textContent = '$ ' + t.total; }
+      const elegido = [...form.querySelectorAll('select[name=producto_id]')].some(s => s.value);
+      err.hidden = !(t.error && elegido); err.textContent = t.error || '';
+    }, 250);
+  }
+  document.getElementById('agregar').onclick = () => { agregar(); recalcular(); };
+  tabla.addEventListener('click', e => { if (e.target.classList.contains('quitar')) { if (tabla.rows.length > 2) e.target.closest('tr').remove(); recalcular(); } });
+  tabla.addEventListener('change', e => { if (e.target.name === 'producto_id') precio(e.target.closest('tr')); recalcular(); });
+  tabla.addEventListener('input', e => { if (e.target.classList.contains('buscar-producto')) filtrar(e.target); });
+  form.addEventListener('input', recalcular);
+  form.addEventListener('change', recalcular);
+  form.addEventListener('submit', e => { if (e.submitter && e.submitter.id === 'emitir') { const b = e.submitter; setTimeout(() => { b.disabled = true; b.textContent = 'Enviando al SRI…'; }, 0); } });
+  if (previas.length) previas.forEach(agregar); else agregar();
+  recalcular();
+})();
+</script>
+{% endblock %}

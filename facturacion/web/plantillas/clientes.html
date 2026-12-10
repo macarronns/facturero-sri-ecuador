@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block titulo %}Clientes{% endblock %}
+{% block contenido %}
+<div class="cabecera"><h1>Clientes</h1><a class="boton" href="/clientes/nuevo">+ Nuevo cliente</a></div>
+<form class="fila" method="get"><div style="flex:1;min-width:200px"><input name="q" value="{{ q }}" placeholder="Buscar por nombre o identificación"></div><button class="secundario">Buscar</button></form>
+{% if clientes %}
+<div class="tabla"><table>
+<tr><th>Nombre / Razón social</th><th>Identificación</th><th>Correo</th></tr>
+{% for c in clientes %}
+<tr><td><a href="/clientes/{{ c.id }}">{{ c.razon_social }}</a></td><td>{{ TIPOS_ID.get(c.tipo_identificacion, '') }} {{ c.identificacion }}</td><td>{{ c.email or '' }}</td></tr>
+{% endfor %}
+</table></div>
+{% else %}<p class="suave">{{ 'Sin resultados.' if q else 'Aún no tienes clientes. Las ventas a consumidor final no necesitan registrar cliente.' }}</p>{% endif %}
+{% endblock %}

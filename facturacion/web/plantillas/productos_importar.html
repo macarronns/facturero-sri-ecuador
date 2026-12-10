@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block titulo %}Importar productos{% endblock %}
+{% block contenido %}
+<h1>Importar productos desde Excel</h1>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% if not res %}
+<form method="post" action="/productos/importar" enctype="multipart/form-data" class="panel">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p class="suave" style="margin-top:0">Sirve el Excel que exporta otro sistema de facturación o cualquier .xlsx con columnas <b>Código</b>, <b>Descripción</b> (o Nombre), <b>Precio</b> (con o sin IVA) y, si la tienes, <b>IVA</b>. Si un código ya existe, se actualizan su descripción, precio e IVA; el stock no cambia.</p>
+  <div class="campos">
+    <div class="campo" style="grid-column:span 2"><label for="archivo">Archivo Excel (.xlsx)</label><input type="file" id="archivo" name="archivo" accept=".xlsx" required></div>
+    <div class="campo"><label for="iva">Si el Excel no trae la columna IVA, aplicar</label>
+      <select id="iva" name="iva"><option value="">Elige…</option>{% for k, v in TARIFAS.items() %}<option value="{{ k }}" {{ 'selected' if iva == k }}>{{ v }}</option>{% endfor %}</select></div>
+  </div>
+  <div class="acciones"><button name="accion" value="revisar">Revisar antes de importar</button><a class="boton secundario" href="/productos">Cancelar</a></div>
+</form>
+{% else %}
+<div class="panel">
+  <h2 style="margin-top:0">Así quedaría</h2>
+  <p><b>{{ res.cuenta('nuevo') }}</b> nuevos · <b>{{ res.cuenta('actualizar') }}</b> se actualizan · <b>{{ res.cuenta('igual') }}</b> sin cambios{% if res.errores %} · <b style="color:var(--error)">{{ res.errores|length }}</b> filas con error (no se importan){% endif %}</p>
+  <p class="suave">{{ 'Los precios del Excel incluyen IVA: se guardan sin IVA para facturar.' if res.precio_incluye_iva else 'Los precios del Excel se toman como precios sin IVA.' }}
+  {{ 'El IVA sale de la columna IVA del Excel.' if res.usa_columna_iva else 'A todos se les aplica: ' ~ TARIFAS.get(iva, iva) ~ '.' }}</p>
+  {% if res.errores or res.avisos %}
+  <div class="aviso"><b>Revisa estas filas:</b><ul style="margin:6px 0 0">{% for n, m in (res.errores + res.avisos)[:50] %}<li>Fila {{ n }}: {{ m }}</li>{% endfor %}</ul>{% if (res.errores + res.avisos)|length > 50 %}<p>…y {{ (res.errores + res.avisos)|length - 50 }} más.</p>{% endif %}</div>
+  {% endif %}
+  <form method="post" action="/productos/importar" class="acciones">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="iva" value="{{ iva }}">
+    <input type="hidden" name="contenido" value="{{ contenido }}">
+    {% if res.cuenta('nuevo') or res.cuenta('actualizar') %}<button name="accion" value="importar">Importar {{ res.cuenta('nuevo') + res.cuenta('actualizar') }} productos</button>{% endif %}
+    <a class="boton secundario" href="/productos/importar">Elegir otro archivo</a>
+  </form>
+</div>
+<div class="tabla"><table>
+<tr><th>Fila</th><th>Código</th><th>Descripción</th><th>IVA</th><th class="num">Precio en Excel</th><th class="num">Precio sin IVA</th><th>Qué pasará</th></tr>
+{% for f in res.filas[:300] %}
+<tr><td>{{ f.fila }}</td><td>{{ f.codigo }}</td><td>{{ f.descripcion }}</td><td>{{ TARIFAS.get(f.codigo_iva, f.codigo_iva) }}</td><td class="num">{{ f.precio_archivo|num }}</td><td class="num">{{ f.precio|num(4) }}</td><td>{{ {'nuevo': 'Nuevo', 'actualizar': 'Se actualiza', 'igual': 'Sin cambios'}[f.accion] }}</td></tr>
+{% endfor %}
+</table></div>
+{% if res.filas|length > 300 %}<p class="suave">Se muestran las primeras 300 de {{ res.filas|length }} filas.</p>{% endif %}
+{% endif %}
+{% endblock %}

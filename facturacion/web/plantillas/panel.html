@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block titulo %}Panel{% endblock %}
+{% block cabeza %}<script src="/estaticos/chart.umd.min.js"></script>{% endblock %}
+{% block contenido %}
+<div class="cabecera"><h1>Panel del negocio</h1>
+  <form method="get" class="fila" style="margin:0" id="form-anio">
+    <div><label for="anio">Año</label><select id="anio" name="anio" onchange="this.form.submit()">{% for a in anios %}<option {{ 'selected' if a == anio }}>{{ a }}</option>{% endfor %}</select></div>
+  </form>
+</div>
+{% if sin_servicio %}<div class="aviso">La facturación no está configurada en este equipo, así que solo se ven las compras y gastos.</div>{% endif %}
+<div class="periodo"><span>Mostrando: <b id="periodo">{{ datos.periodo }}</b></span>
+  <button type="button" class="secundario chico" id="quitar-mes" hidden>Ver todo el año</button>
+  <span class="suave">Toca un mes en el primer gráfico para ver solo ese mes.</span></div>
+
+<div class="cifras" id="kpis"></div>
+<div class="aviso" id="aviso-sri" hidden></div>
+
+<div class="graficos">
+  <section class="panel grafico ancho">
+    <h2>Ingresos y egresos por mes <span class="suave">(sin IVA)</span></h2>
+    <div class="leyenda"><span><i style="background:var(--serie-1)"></i>Ingresos (ventas autorizadas)</span><span><i style="background:var(--serie-2)"></i>Egresos (compras y gastos)</span></div>
+    <div class="lienzo alto"><canvas id="g-meses" role="img" aria-label="Ingresos y egresos por mes"></canvas></div>
+  </section>
+  <section class="panel grafico ancho">
+    <h2>Ventas mensuales <span class="suave">(número de facturas)</span></h2>
+    <div class="lienzo"><canvas id="g-ventas" role="img" aria-label="Número de facturas por mes"></canvas></div>
+  </section>
+  <section class="panel grafico">
+    <h2>Productos más vendidos <span class="suave" data-periodo></span></h2>
+    <div class="lienzo" id="c-productos"><canvas id="g-productos" role="img" aria-label="Productos más vendidos"></canvas></div>
+    <p class="vacio suave" hidden>Sin ventas en este periodo.</p>
+  </section>
+  <section class="panel grafico">
+    <h2>Mejores clientes <span class="suave" data-periodo></span></h2>
+    <div class="lienzo" id="c-clientes"><canvas id="g-clientes" role="img" aria-label="Mejores clientes"></canvas></div>
+    <p class="vacio suave" hidden>Sin ventas en este periodo.</p>
+  </section>
+  <section class="panel grafico">
+    <h2>Egresos por categoría <span class="suave" data-periodo></span></h2>
+    <div class="lienzo" id="c-categorias"><canvas id="g-categorias" role="img" aria-label="Egresos por categoría"></canvas></div>
+    <p class="vacio suave" hidden>Sin compras ni gastos en este periodo. <a href="/compras/importar">Importa tus facturas de compra</a>.</p>
+  </section>
+  <section class="panel grafico">
+    <h2>Facturas por cobrar</h2>
+    <p class="suave" style="margin-top:0">Facturas autorizadas a crédito (con plazo de pago) que aún no marcas como cobradas.</p>
+    <div id="cobrar"></div>
+  </section>
+</div>
+
+<details class="panel">
+  <summary><b>Ver las cifras mes a mes</b></summary>
+  <div class="tabla" style="margin-top:12px"><table id="tabla-meses"></table></div>
+</details>
+
+<script id="datos-iniciales" type="application/json">{{ datos|tojson }}</script>
+<script>
+(function () {
+  const csrf = {{ csrf|tojson }};
+  let datos = JSON.parse(document.getElementById('datos-iniciales').textContent);
+  const css = getComputedStyle(document.documentElement);
+  const C = n => css.getPropertyValue(n).trim();
+  const dinero = v => '$ ' + Number(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const corto = v => Math.abs(v) >= 1000 ? '$ ' + (v / 1000).toLocaleString('en-US', {maximumFractionDigits: 1}) + ' mil' : '$ ' + Math.round(v);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  Chart.defaults.font.size = 12;
+  Chart.defaults.color = C('--suave');
+  Chart.defaults.borderColor = C('--borde');
+  const tooltip = {backgroundColor: '#16202e', padding: 10, cornerRadius: 8, displayColors: true, boxPadding: 4};
+
+  const graficos = {};
+
+  function barrasMeses() {
+    const m = datos.meses;
+    const fondo = (color) => m.map(x => (datos.mes && x.mes !== datos.mes) ? color + '55' : color);
+    const conf = {
+      type: 'bar',
+      data: {labels: m.map(x => x.nombre), datasets: [
+        {label: 'Ingresos', data: m.map(x => x.ingresos), backgroundColor: fondo(C('--serie-1')), borderRadius: 4, maxBarThickness: 26},
+        {label: 'Egresos', data: m.map(x => x.egresos), backgroundColor: fondo(C('--serie-2')), borderRadius: 4, maxBarThickness: 26},
+      ]},
+      options: {
+        maintainAspectRatio: false, interaction: {mode: 'index', intersect: false},
+        plugins: {legend: {display: false}, tooltip: {...tooltip, callbacks: {
+          label: c => ' ' + c.dataset.label + ': ' + dinero(c.parsed.y),
+          footer: items => { const x = m[items[0].dataIndex]; return 'Resultado: ' + dinero(x.resultado) + '\n(toca para ver el mes)'; }}}},
+        scales: {x: {grid: {display: false}}, y: {beginAtZero: true, ticks: {callback: corto, maxTicksLimit: 6}}},
+        onClick: (e, els, chart) => {
+          const pts = chart.getElementsAtEventForMode(e, 'index', {intersect: false}, false);
+          if (pts.length) elegirMes(m[pts[0].index].mes === datos.mes ? null : m[pts[0].index].mes);
+        },
+        onHover: (e, els, chart) => { chart.canvas.style.cursor = 'pointer'; },
+      }};
+    dibujar('g-meses', conf);
+  }
+
+  function barrasVentas() {
+    const m = datos.meses;
+    dibujar('g-ventas', {
+      type: 'bar',
+      data: {labels: m.map(x => x.nombre), datasets: [{label: 'Facturas', data: m.map(x => x.n_facturas),
+        backgroundColor: m.map(x => (datos.mes && x.mes !== datos.mes) ? C('--serie-1') + '55' : C('--serie-1')), borderRadius: 4, maxBarThickness: 26}]},
+      options: {maintainAspectRatio: false,
+        plugins: {legend: {display: false}, tooltip: {...tooltip, displayColors: false, callbacks: {
+          label: c => { const x = m[c.dataIndex]; return [x.n_facturas + ' factura' + (x.n_facturas === 1 ? '' : 's'), 'Vendido: ' + dinero(x.ingresos), 'Promedio por factura: ' + dinero(x.ticket)]; }}}},
+        scales: {x: {grid: {display: false}}, y: {beginAtZero: true, ticks: {precision: 0, maxTicksLimit: 5}}}}
+    });
+  }
+
+  function ranking(id, filas, color, extra) {
+    const caja = document.getElementById('c-' + id);
+    const vacio = caja.parentElement.querySelector('.vacio');
+    vacio.hidden = filas.length > 0; caja.hidden = filas.length === 0;
+    if (!filas.length) { if (graficos['g-' + id]) { graficos['g-' + id].destroy(); delete graficos['g-' + id]; } return; }
+    caja.style.height = Math.max(120, filas.length * 30 + 30) + 'px';
+    const recorta = s => s.length > 28 ? s.slice(0, 27) + '…' : s;
+    dibujar('g-' + id, {
+      type: 'bar',
+      data: {labels: filas.map(f => recorta(f.nombre || f.codigo || '—')), datasets: [{data: filas.map(f => f.monto),
+        backgroundColor: filas.map(f => f.otros ? C('--gris-serie') : color), borderRadius: 4, maxBarThickness: 20}]},
+      options: {indexAxis: 'y', maintainAspectRatio: false,
+        plugins: {legend: {display: false}, tooltip: {...tooltip, displayColors: false, callbacks: {
+          title: items => filas[items[0].dataIndex].nombre,
+          label: c => { const f = filas[c.dataIndex]; return [dinero(f.monto) + ' sin IVA'].concat(extra ? extra(f) : []); }}}},
+        scales: {x: {beginAtZero: true, ticks: {callback: corto, maxTicksLimit: 5}}, y: {grid: {display: false}}}}
+    });
+  }
+
+  function dibujar(id, conf) {
+    if (graficos[id]) graficos[id].destroy();
+    graficos[id] = new Chart(document.getElementById(id), conf);
+  }
+
+  function cifras() {
+    const k = datos.kpis;
+    const tile = (v, t, href, clase) => `<${href ? 'a href="' + href + '"' : 'div'} class="cifra ${clase || ''}"><b>${v}</b><span>${t}</span></${href ? 'a' : 'div'}>`;
+    document.getElementById('kpis').innerHTML =
+      tile(dinero(k.ingresos), 'Ingresos · ' + k.n_facturas + ' factura' + (k.n_facturas === 1 ? '' : 's'), '/facturas') +
+      tile(dinero(k.egresos), 'Egresos (compras y gastos)', '/compras?anio=' + datos.anio + (datos.mes ? '&mes=' + datos.mes : '')) +
+      tile((k.resultado < 0 ? '− ' : '') + dinero(Math.abs(k.resultado)), k.resultado < 0 ? 'Pérdida' : 'Ganancia (ingresos − egresos)', null, k.resultado < 0 ? 'negativo' : '') +
+      tile(dinero(k.por_cobrar), 'Por cobrar · ' + k.n_por_cobrar + ' factura' + (k.n_por_cobrar === 1 ? '' : 's') + (k.vencidas ? ' (' + k.vencidas + ' vencida' + (k.vencidas === 1 ? '' : 's') + ')' : ''), '#cobrar') +
+      tile(dinero(k.iva_cobrado - k.iva_pagado), 'IVA cobrado ' + dinero(k.iva_cobrado) + ' − IVA pagado ' + dinero(k.iva_pagado));
+    const aviso = document.getElementById('aviso-sri');
+    aviso.hidden = !k.pendientes_sri;
+    aviso.textContent = k.pendientes_sri ? `Hay ${k.pendientes_sri} factura(s) de ${datos.anio} que el SRI aún no autoriza; no cuentan en los ingresos hasta que se autoricen.` : '';
+  }
+
+  function cobrar() {
+    const lista = datos.por_cobrar;
+    const caja = document.getElementById('cobrar');
+    if (!lista.length) { caja.innerHTML = '<p class="suave">No tienes facturas pendientes de cobro.</p>'; return; }
+    const MAX = 8;
+    const visibles = verTodas ? lista : lista.slice(0, MAX);
+    caja.innerHTML = '<div class="tabla"><table class="compacta"><tr><th>Cliente</th><th>Vence</th><th class="num">Total</th><th></th></tr>' +
+      visibles.map(f => `<tr><td><a href="/facturas/${esc(f.clave_acceso)}">${esc(f.cliente)}</a><br><span class="suave" style="white-space:nowrap">${esc(f.numero)}</span></td>
+        <td style="white-space:nowrap">${esc(f.vence)}${f.dias_vencida ? '<br><span class="estado estado-DEVUELTA">' + f.dias_vencida + ' días vencida</span>' : ''}</td>
+        <td class="num" style="white-space:nowrap">${dinero(f.total)}</td>
+        <td><form method="post" action="/facturas/${esc(f.clave_acceso)}/cobro"><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="volver" value="/panel?anio=${datos.anio}"><button class="secundario chico">Cobrada</button></form></td></tr>`).join('') +
+      '</table></div>' +
+      (lista.length > MAX ? `<p><button type="button" class="secundario chico" id="ver-cobrar">${verTodas ? 'Ver menos' : 'Ver las ' + lista.length + ' facturas'}</button></p>` : '');
+    const b = document.getElementById('ver-cobrar');
+    if (b) b.addEventListener('click', () => { verTodas = !verTodas; cobrar(); });
+  }
+  let verTodas = false;
+
+  function tabla() {
+    const t = document.getElementById('tabla-meses');
+    t.innerHTML = '<tr><th>Mes</th><th class="num">Ingresos</th><th class="num">Egresos</th><th class="num">Resultado</th><th class="num">Facturas</th><th class="num">IVA cobrado</th><th class="num">IVA pagado</th></tr>' +
+      datos.meses.map(m => `<tr><td>${m.nombre}</td><td class="num">${dinero(m.ingresos)}</td><td class="num">${dinero(m.egresos)}</td><td class="num">${dinero(m.resultado)}</td><td class="num">${m.n_facturas}</td><td class="num">${dinero(m.iva_cobrado)}</td><td class="num">${dinero(m.iva_pagado)}</td></tr>`).join('');
+  }
+
+  function todo() {
+    document.getElementById('periodo').textContent = datos.periodo;
+    document.querySelectorAll('[data-periodo]').forEach(e => e.textContent = '(' + datos.periodo + ')');
+    document.getElementById('quitar-mes').hidden = !datos.mes;
+    cifras(); barrasMeses(); barrasVentas();
+    ranking('productos', datos.productos, C('--serie-1'), f => f.cantidad != null ? ['Cantidad: ' + Number(f.cantidad).toLocaleString('en-US')] : []);
+    ranking('clientes', datos.clientes, C('--serie-1'), f => f.facturas ? [f.facturas + ' factura' + (f.facturas === 1 ? '' : 's')] : []);
+    ranking('categorias', datos.categorias, C('--serie-2'));
+    cobrar(); tabla();
+  }
+
+  async function elegirMes(mes) {
+    const r = await fetch('/panel/datos?anio=' + datos.anio + (mes ? '&mes=' + mes : ''), {headers: {'Accept': 'application/json'}});
+    if (r.ok) { datos = await r.json(); todo(); }
+  }
+  document.getElementById('quitar-mes').addEventListener('click', () => elegirMes(null));
+  todo();
+})();
+</script>
+{% endblock %}

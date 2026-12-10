@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block titulo %}Compras y gastos{% endblock %}
+{% block contenido %}
+<div class="cabecera"><h1>Compras y gastos</h1>
+  <div class="acciones" style="margin:0"><a class="boton" href="/compras/importar">Importar XML del SRI</a><a class="boton secundario" href="/compras/nueva">+ Registrar a mano</a></div></div>
+<form class="fila" method="get">
+  <div><label for="anio">Año</label><select id="anio" name="anio">{% for a in anios %}<option {{ 'selected' if a == anio }}>{{ a }}</option>{% endfor %}</select></div>
+  <div><label for="mes">Mes</label><select id="mes" name="mes"><option value="">Todo el año</option>{% for m in MESES %}<option value="{{ loop.index }}" {{ 'selected' if mes == loop.index }}>{{ m|capitalize }}</option>{% endfor %}</select></div>
+  <div><label for="categoria">Categoría</label><select id="categoria" name="categoria"><option value="">Todas</option>{% for k in CATEGORIAS %}<option {{ 'selected' if categoria == k }}>{{ k }}</option>{% endfor %}</select></div>
+  <div style="flex:1;min-width:180px"><label for="q">Buscar</label><input id="q" name="q" value="{{ q }}" placeholder="Proveedor, RUC, número o detalle"></div>
+  <button class="secundario">Filtrar</button>
+</form>
+<div class="cifras">
+  <div class="cifra"><b>$ {{ totales.subtotal|num }}</b><span>gastado sin IVA ({{ n }} registro{{ 's' if n != 1 }})</span></div>
+  <div class="cifra"><b>$ {{ totales.iva|num }}</b><span>IVA pagado</span></div>
+  <div class="cifra"><b>$ {{ totales.total|num }}</b><span>total pagado</span></div>
+</div>
+{% if compras %}
+<div class="tabla"><table>
+<tr><th>Fecha</th><th>Proveedor</th><th>Categoría</th><th>Detalle</th><th class="num">Sin IVA</th><th class="num">IVA</th><th class="num">Total</th></tr>
+{% for c in compras %}
+<tr><td style="white-space:nowrap">{{ c.fecha }}</td>
+<td><a href="/compras/{{ c.id }}">{{ c.proveedor_nombre }}</a>{% if c.numero %}<br><span class="suave">{{ 'Factura ' if c.origen == 'xml' }}{{ c.numero }}</span>{% endif %}</td>
+<td>{{ c.categoria }}</td><td class="suave">{{ (c.descripcion or '')|truncate(70) }}</td>
+<td class="num">{{ c.subtotal|num }}</td><td class="num">{{ c.iva|num }}</td><td class="num">{{ c.total|num }}</td></tr>
+{% endfor %}
+</table></div>
+{% if n > compras|length %}<p class="suave">Se muestran {{ compras|length }} de {{ n }}. Filtra por mes para ver el resto.</p>{% endif %}
+{% else %}
+<div class="panel"><p style="margin-top:0"><b>Aún no hay compras ni gastos en este periodo.</b></p>
+<p class="suave" style="margin-bottom:0">La forma más rápida es descargar del portal del SRI las facturas que te emitieron tus proveedores (SRI en línea → Facturación electrónica → Comprobantes electrónicos recibidos) y subir esos XML aquí. Los gastos sin factura, como sueldos o el IESS, regístralos a mano.</p></div>
+{% endif %}
+{% endblock %}

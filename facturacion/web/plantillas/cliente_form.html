@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block titulo %}Cliente{% endblock %}
+{% block contenido %}
+<h1>{{ 'Editar cliente' if c.id else 'Nuevo cliente' }}</h1>
+<form method="post" action="/clientes" class="panel">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if c.id %}<input type="hidden" name="id" value="{{ c.id }}">{% endif %}
+  <div class="campos">
+    <div class="campo"><label for="tipo">Tipo de identificación</label>
+      <select id="tipo" name="tipo_identificacion">{% for k, v in TIPOS_ID.items() %}<option value="{{ k }}" {{ 'selected' if (c.tipo_identificacion or '05') == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="campo"><label for="identificacion">Número de identificación</label><input id="identificacion" name="identificacion" value="{{ c.identificacion or '' }}" maxlength="20" required></div>
+    <div class="campo" style="grid-column:1/-1"><label for="razon">Nombre o razón social</label><input id="razon" name="razon_social" value="{{ c.razon_social or '' }}" maxlength="300" required></div>
+    <div class="campo"><label for="direccion">Dirección (opcional)</label><input id="direccion" name="direccion" value="{{ c.direccion or '' }}" maxlength="300"></div>
+    <div class="campo"><label for="email">Correo para enviarle la factura (opcional)</label><input id="email" name="email" type="email" value="{{ c.email or '' }}" maxlength="300"></div>
+  </div>
+  <p class="suave">Solo se guardan los datos que pide el SRI y el correo para enviar la factura.</p>
+  <div class="acciones"><button>Guardar</button><a class="boton secundario" href="/clientes">Cancelar</a></div>
+</form>
+{% if c.id %}
+<form method="post" action="/clientes/{{ c.id }}/archivar" class="separado">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p class="suave">Archivar oculta el cliente de las listas. Sus facturas emitidas no cambian.</p>
+  <button class="peligro">Archivar cliente</button>
+</form>
+{% endif %}
+{% endblock %}

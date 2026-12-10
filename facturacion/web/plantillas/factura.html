@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% from "_estado.html" import estado %}
+{% block titulo %}Factura {{ f.numero }}{% endblock %}
+{% block contenido %}
+<div class="cabecera"><h1>Factura {{ f.numero }}</h1>{{ estado(f.estado) }}</div>
+<div class="panel">
+<dl class="datos">
+  <dt>Cliente</dt><dd>{{ f.cliente }}</dd>
+  <dt>Fecha de emisión</dt><dd>{{ f.fecha_emision }}</dd>
+  <dt>Total</dt><dd><b>$ {{ f.importe_total|num }}</b></dd>
+  <dt>Clave de acceso</dt><dd style="word-break:break-all;font-family:ui-monospace,monospace;font-size:13px">{{ f.clave_acceso }}</dd>
+  {% if f.numero_autorizacion %}<dt>Autorización SRI</dt><dd>{{ (f.fecha_autorizacion or '')[:16]|replace('T', ' ') }} · N.º {{ f.numero_autorizacion }}</dd>{% endif %}
+  <dt>Correo</dt><dd>{{ f.correo or 'No enviado' }}</dd>
+  {% if f.plazo and f.estado == 'AUTORIZADO' %}<dt>Cobro</dt><dd>
+    <form method="post" action="/facturas/{{ f.clave_acceso }}/cobro" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if cobro %}<span class="estado estado-AUTORIZADO">Cobrada el {{ cobro.fecha }}</span><input type="hidden" name="cobrada" value="0"><button class="secundario" style="padding:4px 10px">Deshacer</button>
+      {% else %}<span class="estado estado-EN_PROCESO">Por cobrar · plazo {{ f.plazo }} días</span><input type="hidden" name="cobrada" value="1"><button style="padding:4px 10px">Marcar como cobrada</button>{% endif %}
+    </form></dd>{% endif %}
+</dl>
+</div>
+{% if f.estado != 'AUTORIZADO' %}
+<div class="{{ 'error' if f.estado in ('DEVUELTA', 'NO AUTORIZADO') else 'aviso' }}">
+  {% if f.estado in ('DEVUELTA', 'NO AUTORIZADO') %}El SRI no aceptó esta factura. No tiene validez y no descontó inventario. Corrige el dato que indica el mensaje y emite una nueva.
+  {% else %}El SRI todavía no confirma esta factura. Usa "Consultar al SRI" en unos minutos.{% endif %}
+  {% if f.mensajes %}<ul>{% for m in f.mensajes %}<li>{{ m.identificador }}: {{ m.mensaje }}{% if m.informacion_adicional %} · {{ m.informacion_adicional }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+</div>
+{% endif %}
+<div class="acciones">
+  <a class="boton" href="/facturas/{{ f.clave_acceso }}/ride" target="_blank">Ver PDF (RIDE)</a>
+  <a class="boton secundario" href="/facturas/{{ f.clave_acceso }}/xml">Descargar XML</a>
+  {% if f.estado in ('EN PROCESO', 'RECIBIDA', 'PENDIENTE_ENVIO') %}
+  <form method="post" action="/facturas/{{ f.clave_acceso }}/reintentar"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secundario">Consultar al SRI</button></form>
+  {% endif %}
+</div>
+{% if f.estado == 'AUTORIZADO' %}
+<form method="post" action="/facturas/{{ f.clave_acceso }}/correo" class="panel fila" style="margin-top:18px">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div style="flex:1;min-width:220px"><label for="dest">Enviar por correo a (vacío = correo del cliente)</label><input id="dest" name="destinatario" type="email"></div>
+  <button class="secundario">Enviar correo</button>
+</form>
+{% endif %}
+<p class="suave separado">Para anular una factura autorizada se hace en el portal del SRI (SRI en línea → Anulación de comprobantes), con aceptación del cliente.</p>
+{% endblock %}

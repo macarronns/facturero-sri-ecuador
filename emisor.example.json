@@ -1,0 +1,14 @@
+{
+  "ruc": "1790012345001",
+  "razon_social": "EMPRESA DE PRUEBA S.A.",
+  "nombre_comercial": "Mi Negocio",
+  "direccion_matriz": "Av. Amazonas N1-23, Quito",
+  "direccion_establecimiento": "Av. Amazonas N1-23, Quito",
+  "estab": "001",
+  "pto_emi": "001",
+  "obligado_contabilidad": false,
+  "contribuyente_especial": null,
+  "contribuyente_rimpe": null,
+  "agente_retencion": null,
+  "ambiente": "1"
+}
